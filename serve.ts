@@ -4,7 +4,8 @@
 //   node serve.ts
 //
 // Open http://localhost:8080 in desktop Chrome and play. Pass a
-// ?shot=start|fight|special|ko query to pose one screenshot moment.
+// ?shot=start|fight|special|ko|super|break|finish|faceoff query to pose
+// one screenshot moment.
 
 import { createServer } from 'node:http';
 import { createReadStream, existsSync, statSync } from 'node:fs';
