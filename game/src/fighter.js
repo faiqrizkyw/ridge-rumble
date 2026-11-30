@@ -2,7 +2,7 @@
 // block, attack (with startup / active / recovery), hit and ko.
 // Physics, facing and meter live here; hit resolution lives in combat.js.
 
-import { GRAVITY, GROUND_Y, MOVES, SPECIAL_COST, STAGE_LEFT, STAGE_RIGHT, WALK_SPEED, JUMP_SPEED } from './config.js';
+import { GRAVITY, GROUND_Y, MOVES, SPECIAL_COST, STAGE_LEFT, STAGE_RIGHT, SUPER_COST, WALK_SPEED, JUMP_SPEED } from './config.js';
 
 let nextId = 1;
 
@@ -26,6 +26,7 @@ export class Fighter {
     this.blocking = false;
     this.walkCycle = 0;
     this.flashT = 0; // white flash right after a hit lands
+    this.hitStun = 12; // frames spent reeling; knockdowns last longer
   }
 
   get width() { return this.def.width; }
@@ -42,18 +43,22 @@ export class Fighter {
 
   startAttack(kind) {
     const move = MOVES[kind];
-    this.attack = { kind, t: 0, hasHit: false, move };
+    // A full meter turns a special into a cinematic super.
+    const isSuper = kind === 'special' && this.meter >= SUPER_COST;
+    this.attack = { kind, t: 0, hasHit: false, move, super: isSuper };
     this.state = 'attack';
     this.stateT = 0;
     this.vx = 0;
     return move;
   }
 
-  takeHit(damage, knockback, fromX, blocked) {
+  takeHit(damage, knockback, fromX, blocked, opts = {}) {
     if (this.state === 'ko') return;
     this.hp = Math.max(0, this.hp - damage);
     this.vx = (this.x < fromX ? -1 : 1) * knockback;
     this.flashT = 6;
+    // A sweep knocks the foe flat; an uppercut launches them sky-high.
+    this.hitStun = opts.knockdown ? 26 : opts.launcher ? 18 : 12;
     if (this.hp <= 0) {
       this.state = 'ko';
       this.stateT = 0;
@@ -63,6 +68,7 @@ export class Fighter {
       this.state = 'hit';
       this.stateT = 0;
       this.attack = null;
+      if (opts.launcher) { this.vy = -9; this.onGround = false; }
       if (blocked) this.meter = Math.min(100, this.meter + 6);
     }
   }
@@ -85,7 +91,9 @@ export class Fighter {
     if (this.state === 'hit') {
       this.x += this.vx;
       this.vx *= 0.86;
-      if (this.stateT >= 12) { this.state = 'idle'; this.stateT = 0; }
+      // A launched fighter arcs through the air before landing.
+      if (!this.onGround) this.applyGravity();
+      if (this.stateT >= this.hitStun) { this.state = 'idle'; this.stateT = 0; }
       this.clampStage();
       return;
     }
@@ -122,6 +130,8 @@ export class Fighter {
 
     if (input.punch) this.startAttack('jab');
     else if (input.kick) this.startAttack(this.onGround ? 'kick' : 'airKick');
+    else if (input.sweep && this.onGround) this.startAttack('sweep');
+    else if (input.uppercut && this.onGround) this.startAttack('uppercut');
     else if (input.special && this.meter >= SPECIAL_COST) this.startAttack('special');
 
     this.applyGravity();
